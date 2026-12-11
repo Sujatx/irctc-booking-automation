@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "IRCTC Tatkal Automation",
+  "version": "1.0",
+  "description": "Fill details prior and when the clock hits 10 AM - hit the book button to snatch the seat asap.",
+  "icons": { "128": "icons/icon.png" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.irctc.co.in/*"],
+  "background": { "service_worker": "src/background.js" },
+  "action": { "default_popup": "src/popup.html" },
+  "content_scripts": [
+    { "matches": ["https://www.irctc.co.in/nget/*"], "js": ["src/content.js"] }
+  ]
+}

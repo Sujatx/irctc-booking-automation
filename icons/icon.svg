@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- WL224. Still not bothered. -->
+  <path d="M30 0h68c16.600 0 30 13.400 30 30v68c0 16.600-13.400 30-30 30H30C13.400 128 0 114.600 0 98V30C0 13.400 13.400 0 30 0z" fill="#111"/>
+  <path d="M11 48h50a25 25 0 0 1 -50 0z" fill="#ffe600"/>
+  <path d="M31.5 45h25.0v3a12.5 12.5 0 0 1 -25.0 0z" fill="#111"/>
+  <path d="M67 48h50a25 25 0 0 1 -50 0z" fill="#ffe600"/>
+  <path d="M87.5 45h25.0v3a12.5 12.5 0 0 1 -25.0 0z" fill="#111"/>
+  <path d="M36 95h56v7H36z" fill="#ffe600"/>
+</svg>

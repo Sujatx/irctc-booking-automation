@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Ugly on purpose. You're here for a seat, not a design award. -->
+<meta charset="utf-8">
+<style>
+  body { width: 400px; margin: 12px; font: 13px system-ui, sans-serif; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; }
+  input, select, button { font: inherit; padding: 5px; min-width: 0; box-sizing: border-box; }
+  .row > * { flex: 1; }
+  [name=name] { flex: 3; } [name=age] { flex: 1; } [name=gender] { flex: 1.6; } [name=berth] { flex: 2; }
+  .del { flex: 0 0 28px; }
+  #start { width: 100%; margin-top: 8px; padding: 8px; font-weight: 600; }
+  p { margin: 6px 0; color: #555; }
+  ::placeholder, [type=date]:invalid { color: #767676; opacity: 1; }
+</style>
+<form id="f">
+  <div class="row">
+    <input name="from" placeholder="From, e.g. NDLS" aria-label="From station code" required>
+    <input name="to" placeholder="To, e.g. TORI" aria-label="To station code" required>
+  </div>
+  <div class="row">
+    <input name="date" type="date" aria-label="Journey date" required>
+    <input name="train" placeholder="Train, e.g. 12878" aria-label="Train number" pattern="\d{5}" required>
+    <select name="quota" aria-label="Quota"><option value="GENERAL">General</option><option value="TATKAL">Tatkal</option></select>
+  </div>
+  <div class="row">
+    <select name="cls" aria-label="Class"><option>AC 3 Tier (3A)</option><option>AC 3 Economy (3E)</option><option>AC 2 Tier (2A)</option><option>AC First Class (1A)</option><option>Sleeper (SL)</option></select>
+    <select name="insurance" aria-label="Travel insurance"><option value="Yes">Insurance: yes</option><option value="No">Insurance: no</option></select>
+  </div>
+  <div class="row">
+    <select name="gateway" aria-label="Payment"><option>Paytm</option><option>PhonePe</option><option>PayU</option></select>
+    <select name="stop" aria-label="Where to stop"><option value="">Run to payment</option><option value="review">Stop at review</option></select>
+  </div>
+  <div id="pax"></div>
+  <button type="button" id="add">+ Passenger</button>
+  <button id="start">Start</button>
+  <p id="msg" role="status"></p>
+</form>
+<template id="row">
+  <div class="row">
+    <input name="name" placeholder="Passenger name" aria-label="Name" maxlength="16" required>
+    <input name="age" type="number" min="1" max="125" placeholder="Age" aria-label="Age" required>
+    <select name="gender" aria-label="Gender"><option value="M">Male</option><option value="F">Female</option><option value="T">Trans</option></select>
+    <select name="berth" aria-label="Berth"><option value="SL">Side lower</option><option value="SU">Side upper</option><option value="LB">Lower</option><option value="MB">Middle</option><option value="UB">Upper</option></select>
+    <button type="button" class="del" aria-label="Remove passenger">×</button>
+  </div>
+</template>
+<script src="popup.js"></script>
