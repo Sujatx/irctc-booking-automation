@@ -35,23 +35,23 @@ You do the captcha, the OTP and the paying. It's a bot, not your dad.
 
 - **Stations:** type a name or a code, pick from the list. No more memorising `NDLS`.
 - **☆ Save:** keeps a route and train as a favourite. One tap next time. **⇄** flips it for the trip back.
-- **Only confirmed berths:** ticks IRCTC's own box. No confirmed seat, no ticket.
+- **Only confirmed berths:** ticks IRCTC's own box. IRCTC only offers that box when there are seats, so without it the bot stops. On General it stops even earlier, at the search results.
 - **Insurance:** 45 paise of optimism.
+- **Fast:** no pauses between steps. Login stays at normal speed. Quicker, and easier for IRCTC to notice.
 - **Stop before payment:** parks on the review page. Use it for a dry run.
 
 ## When things break
 
-IRCTC will break. The bot gets back up: same page first, then from search, four tries before it gives up and tells you why.
+IRCTC will break. The bot gets back up: same page first, then from search, four tries before it gives up and tells you why. When IRCTC plainly says no (Tatkal not open, no confirmed seats), it stops right away.
 
 It never retries after **Pay & Book**, so it can't pay twice. It won't resend a password IRCTC hasn't accepted.
 
-Want it to stop? Click the yellow box. Reloading the page won't save you.
+Want it to stop? Click the tab at the top. The orange glow around the page means the bot is driving. Reloading the page won't save you.
 
 The "pick your language" popup is thrown out before it can bother you.
 
 ## Fine print
 
 - `env.json` is your password in plain text. Share it and you deserve what happens.
-- Too fast or too slow? Change `PACE` in `src/content.js`.
 - IRCTC hates bots and can block your account. Your account, your problem.
 - It can't make seats exist. Waitlist is between you and God.

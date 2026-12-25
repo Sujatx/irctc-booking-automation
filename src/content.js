@@ -1,5 +1,5 @@
 // Fills IRCTC faster than your thumbs ever could. Stops for captchas, OTPs and whatever fresh hell IRCTC invents next.
-const PACE = 300; // ms between actions: raise to go slower, lower to go fast as fuck (and get noticed)
+let PACE = 300, POLL = 50; // ms between actions and between looks. The popup's "Fast" drops them to almost nothing.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const $ = (s, r = document) => r.querySelector(s);
@@ -7,13 +7,41 @@ const at = (re) => re.test(location.pathname);
 const expired = () => at(/\/nget\/error/); // IRCTC's most visited page
 const shown = (e) => e.getClientRects().length > 0;
 
-let runId = 0;
-const badge = document.createElement('button'); // ugly yellow on purpose: you were going to miss it
-badge.style.cssText = 'position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#ffe600;color:#111;border:3px solid #111;border-radius:12px;padding:14px 24px;font:700 20px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer';
-badge.onclick = () => { runId++; disarm(); badge.remove(); };
-const status = (m, click = 'stop') => { badge.textContent = `${m} (click to ${click})`; document.body.append(badge); };
+// IRCTC said no, or the answer won't change. Stop, don't get back up.
+const stop = (m) => Object.assign(new Error(m), { final: true });
 
-// Asks "are we there yet?" every 50ms until fn() is truthy, and still is after PACE. ms=0 waits forever, like you on WL224.
+let runId = 0;
+// Dressed like the other browser agents: a glowing edge and a tab hanging off it. One size, whatever it has to say.
+const ORANGE = '217,119,87';
+const badge = document.createElement('button');
+badge.style.cssText = 'position:fixed;z-index:2147483647;top:0;left:50%;transform:translateX(-50%);box-sizing:border-box;width:460px;max-width:calc(100vw - 16px);height:48px;margin:0;display:flex;align-items:center;gap:10px;padding:4px 8px 0 14px;border:0;border-radius:0 0 14px 14px;background:rgb(185,88,55);color:#fff;font:600 14px/18px system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:left;filter:drop-shadow(0 2px 5px rgba(0,0,0,.22));cursor:pointer';
+const face = document.createElement('span');
+face.style.cssText = 'flex:none;display:flex';
+face.innerHTML = '<svg width="24" height="15" viewBox="8 42 112 62" fill="#fff" aria-hidden="true"><path d="M11 48h50a25 25 0 0 1-50 0zM67 48h50a25 25 0 0 1-50 0zM36 93h56v10H36z"/><path fill="rgb(185,88,55)" d="M31.5 45h25v3a12.5 12.5 0 0 1-25 0zM87.5 45h25v3a12.5 12.5 0 0 1-25 0z"/></svg>';
+const text = document.createElement('span');
+text.style.cssText = 'flex:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden';
+text.ariaLive = 'polite';
+const action = document.createElement('span');
+action.style.cssText = 'flex:none;width:60px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:rgba(0,0,0,.18);font-weight:500';
+badge.append(face, text, action);
+// No outline, just light fading in from the edges, breathing.
+const glow = document.createElement('div');
+glow.style.cssText = `position:fixed;inset:0;z-index:2147483646;pointer-events:none;box-shadow:inset 0 0 15px rgba(${ORANGE},.7),inset 0 0 25px rgba(${ORANGE},.5),inset 0 0 35px rgba(${ORANGE},.2)`;
+glow.ariaHidden = 'true';
+if (!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  glow.animate?.([{ opacity: 0.6 }, { opacity: 1 }, { opacity: 0.6 }], { duration: 2000, iterations: Infinity, easing: 'ease-in-out' });
+const hide = () => { badge.remove(); glow.remove(); };
+badge.onclick = () => { runId++; disarm(); hide(); };
+// 'stop' means still driving. 'close' means it's over, so the glow goes.
+const status = (m, click = 'stop') => {
+  text.textContent = m;
+  action.textContent = click === 'stop' ? 'Stop' : 'Close';
+  badge.title = `${m} (click to ${click})`;
+  if (click === 'stop') document.body.append(glow); else glow.remove();
+  document.body.append(badge);
+};
+
+// Asks "are we there yet?" every POLL ms until fn() is truthy, and still is after PACE. ms=0 waits forever, like you on WL224.
 async function until(fn, what, ms = 10000) {
   const id = runId, end = Date.now() + ms;
   let seen = false;
@@ -25,7 +53,7 @@ async function until(fn, what, ms = 10000) {
     if (v && seen) return v;
     if (v) { seen = true; await sleep(PACE); continue; }
     if (ms && Date.now() > end) throw new Error(`Could not find ${what}`);
-    await sleep(50);
+    await sleep(POLL);
   }
 }
 
@@ -115,6 +143,9 @@ async function journey(c) {
   date.blur();
   await dropdown(form, 'journeyClass', c.cls);
   await dropdown(form, 'journeyQuota', c.quota);
+  // Tatkal with a date too far out: IRCTC silently wipes the date, and the search goes nowhere. Forever.
+  await sleep(PACE);
+  if (date.value !== `${d}/${m}/${y}`) throw stop(`IRCTC won't take ${d}/${m}/${y} for ${c.quota}. Not booking`);
   const old = $$('app-train-avl-enq');
   $$('button.search_btn', form).find(shown).click();
   status('Searching…');
@@ -127,7 +158,12 @@ async function train(c, row) {
   // Catches IRCTC's poetry, like "Date outside Tatkal ARP- (50018)".
   const failed = () => row.innerText.match(/^.*- \(\d{5}\)$/m);
   const cell = await until(() => $$('td .pre-avl', row).find((e) => e.innerText.includes(dayMonth(c))) || failed(), `availability for ${dayMonth(c)}`, 20000);
-  if (!(cell instanceof Element)) throw new Error(`IRCTC says: ${cell[0]}`);
+  // "Outside ARP" is a closed window, not a bad day. Every other complaint gets retried.
+  if (!(cell instanceof Element)) throw (/outside.*ARP/i.test(cell[0]) ? stop : Error)(`IRCTC says: ${cell[0]}`);
+  // No point booking a waitlist you said you don't want. Tatkal numbers move too fast, IRCTC's box judges those.
+  const seats = cell.innerText.match(/^(?:CURR_)?(?:AVAILABLE|AVBL)-0*(\d+)/m);
+  if (c.confirm && c.quota !== 'TATKAL' && !(seats?.[1] >= c.pax.length))
+    throw stop(`Only confirmed berths, but IRCTC shows ${cell.innerText.split('\n').pop()} for ${c.pax.length}. Not booking`);
   cell.click();
   (await until(() => $$('button.train_Search:not(.disable-book)', row)[0], `an active Book Now (IRCTC shows ${cell.innerText.split('\n').pop()})`, 5000)).click();
   status('Log in or answer the IRCTC message if one appears');
@@ -162,9 +198,12 @@ async function passengers(c) {
   // Insurance only shows up on AVAILABLE/RAC tickets. On WL, even IRCTC doesn't think you're boarding.
   const insure = $('[name^=travelInsuranceOpted]') && await until(() => $(`p-radiobutton[id^=travelInsuranceOpted${c.insurance}] .ui-radiobutton-box`), 'the insurance choice');
   insure?.click();
-  $('p-radiobutton[name=paymentType][id="2"] .ui-radiobutton-box').click();
-  // IRCTC's own box: no confirmed berth, no ticket. Asked for it and it's missing? Then nobody's booking anything.
-  const cnf = c.confirm && await until(() => $('input#confirmberths'), 'the "confirm berths only" box. Not continuing');
+  (await until(() => $('p-radiobutton[name=paymentType][id="2"] .ui-radiobutton-box'), 'the payment type')).click();
+  // IRCTC's own box: no confirmed berth, no ticket. IRCTC only draws it when there are seats, so no box means no booking.
+  const grace = Date.now() + 2000;
+  if (c.confirm) await until(() => $('input#confirmberths') || Date.now() > grace, '', 0);
+  const cnf = c.confirm && $('input#confirmberths');
+  if (c.confirm && !cnf) throw stop('IRCTC offers no "confirm berths only" box, so no confirmed seat. Not continuing');
   if (cnf && !cnf.checked) cnf.click();
   await sleep(PACE);
   if (insure && !insure.classList.contains('ui-state-active')) throw new Error('Insurance choice did not stick. Select it and press Continue');
@@ -189,17 +228,18 @@ async function review() {
 }
 
 async function payment(c) {
+  status(`Paying with ${c.gateway}…`);
   const root = await until(() => $('app-payment-options'), 'payment options');
   (await until(() => $$('.bank-type', root).find((e) => /Multiple Payment Service/.test(e.innerText)), 'Multiple Payment Service')).click();
   (await until(() => $$('.bank-text', root).find((e) => shown(e) && e.innerText.trim() === c.gateway), c.gateway)).click();
   // Wrong train, class, quota, date or name? Not one rupee.
   const text = root.innerText.toUpperCase();
   const missing = [`(${c.train})`, classCode(c), `| ${c.quota} |`, dayMonth(c), ...c.pax.map((p) => p.name)].filter((s) => !text.includes(s.toUpperCase()));
-  if (missing.length) throw new Error(`Payment page does not show: ${missing.join(', ')}. Not paying`);
+  if (missing.length) throw stop(`Payment page does not show: ${missing.join(', ')}. Not paying`);
   const pay = await until(() => $$('button.btn-primary', root).find((b) => shown(b) && /Pay & Book/.test(b.innerText)), 'Pay & Book');
   await disarm(); // before the click: coming back from Paytm must never book a second ticket
   pay.click();
-  badge.remove();
+  hide();
 }
 
 // Falls over, gets up, TRIES times. Pay & Book is the very last click, so getting up never pays twice.
@@ -209,7 +249,9 @@ async function run(c) {
   try {
     if (!at(/train-search|train-list|psgninput|reviewBooking|bkgPaymentOptions/)) return location.assign('/nget/train-search');
     const searching = at(/train-search|train-list/);
+    [PACE, POLL] = [300, 50]; // login stays human: you're early for it anyway
     if (searching) await login();
+    if (c.fast) [PACE, POLL] = [0, 10];
     disarm();
     if (searching) await train(c, await journey(c));
     await arrive(/psgninput|reviewBooking|bkgPaymentOptions/, 'the passenger page');
@@ -223,8 +265,7 @@ async function run(c) {
   } catch (e) {
     if (e.message === 'stopped') return;
     const { tries = 0 } = await chrome.storage.local.get('tries');
-    // "Not paying" means the page and the popup disagree about your money. No second guesses.
-    if (tries >= TRIES || /Not paying/.test(e.message)) { disarm(); return status(e.message, 'close'); }
+    if (tries >= TRIES || e.final) { disarm(); return status(e.message, 'close'); }
     const id = runId;
     status(`${e.message.split('. ')[0]}. Retrying (${tries + 1}/${TRIES})`);
     await sleep(1500);

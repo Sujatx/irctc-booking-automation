@@ -1,6 +1,6 @@
 const f = document.getElementById('f'), pax = document.getElementById('pax'), msg = document.getElementById('msg');
 const SITE = 'https://www.irctc.co.in/nget/';
-const JOURNEY = ['from', 'to', 'date', 'train', 'quota', 'cls', 'insurance', 'gateway', 'stop', 'confirm'], PAX = ['name', 'age', 'gender', 'berth'];
+const JOURNEY = ['from', 'to', 'date', 'train', 'quota', 'cls', 'insurance', 'gateway', 'stop', 'confirm', 'fast'], PAX = ['name', 'age', 'gender', 'berth'];
 const FAV = ['from', 'to', 'train', 'cls', 'quota']; // what a favourite remembers. Dates and people change their minds.
 let stations = [], favs = []; // a station is [code, name, city, popular], borrowed from IRCTC by content.js
 
