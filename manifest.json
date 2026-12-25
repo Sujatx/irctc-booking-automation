@@ -9,6 +9,7 @@
   "background": { "service_worker": "src/background.js" },
   "action": { "default_popup": "src/popup.html" },
   "content_scripts": [
+    { "matches": ["https://www.irctc.co.in/nget/*"], "js": ["src/lang.js"], "run_at": "document_start" },
     { "matches": ["https://www.irctc.co.in/nget/*"], "js": ["src/content.js"] }
   ]
 }

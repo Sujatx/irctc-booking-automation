@@ -2,36 +2,72 @@
 <!-- Ugly on purpose. You're here for a seat, not a design award. -->
 <meta charset="utf-8">
 <style>
-  body { width: 400px; margin: 12px; font: 13px system-ui, sans-serif; }
-  .row { display: flex; gap: 6px; margin-bottom: 6px; }
-  input, select, button { font: inherit; padding: 5px; min-width: 0; box-sizing: border-box; }
+  /* Fifty shades of grey, minus the other forty-four. Your eyes at 9:59 say thanks. */
+  :root { color-scheme: dark; --bg: #1e1e1e; --field: #2b2b2b; --line: #7a7a7a; --text: #e4e4e4; --muted: #a8a8a8; --accent: #d0d0d0; }
+  body { width: 380px; margin: 0; padding: 12px; font: 13px system-ui, sans-serif; background: var(--bg); color: var(--text); accent-color: var(--accent); }
+  .row { display: flex; gap: 6px; margin-bottom: 8px; align-items: center; }
+  input, select, button { font: inherit; padding: 5px 7px; min-width: 0; box-sizing: border-box; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  input:not([type=checkbox], [type=radio]), select { height: 32px; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  [type=checkbox]:focus-visible { outline-offset: 1px; }
+  #start:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
   .row > * { flex: 1; }
-  [name=name] { flex: 3; } [name=age] { flex: 1; } [name=gender] { flex: 1.6; } [name=berth] { flex: 2; }
-  .del { flex: 0 0 28px; }
-  #start { width: 100%; margin-top: 8px; padding: 8px; font-weight: 600; }
-  p { margin: 6px 0; color: #555; }
-  ::placeholder, [type=date]:invalid { color: #767676; opacity: 1; }
+  .row > .del, .row > #swap { flex: 0 0 30px; height: 32px; padding: 0; }
+  .row > [name=date] { flex: 1.4; } .row > [name=cls] { flex: 0 0 64px; }
+  .row > [name=name] { flex: 3; } .row > [name=age] { flex: 0 0 48px; } .row > [name=gender] { flex: 0 0 54px; } .row > [name=berth] { flex: 2.2; }
+  #favs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .fav { display: flex; }
+  #favs button { padding: 3px 9px; }
+  .fav button:first-child { border-radius: 12px 0 0 12px; border-right: 0; }
+  .fav button:last-child { border-radius: 0 12px 12px 0; color: var(--muted); }
+  #favs #star { border-radius: 12px; border-style: dashed; background: none; color: var(--muted); }
+  .quota { gap: 0; }
+  .quota label { text-align: center; padding: 6px; background: var(--field); border: 1px solid var(--line); cursor: pointer; }
+  .quota label:first-child { border-radius: 6px 0 0 6px; }
+  .quota label:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+  .quota label:has(:checked) { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .quota label:has(:focus-visible) { outline: 2px solid var(--bg); outline-offset: -4px; }
+  .quota input { position: absolute; opacity: 0; }
+  .checks { gap: 16px; margin: 10px 0; }
+  .row > label.check, .checks > * { flex: 0 0 auto; }
+  .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .check input { margin: 0; }
+  .row.pay > select { flex: 0 0 120px; }
+  .row.pay > label.check { margin-left: auto; }
+  #add { border: 0; background: none; color: var(--accent); padding: 0; }
+  #start { width: 100%; margin-top: 4px; padding: 9px; font-weight: 700; background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  p { margin: 8px 0 0; color: var(--muted); }
+  p:empty { margin: 0; }
+  ::placeholder, [type=date]:invalid { color: var(--muted); opacity: 1; }
 </style>
 <form id="f">
+  <div id="favs"><button type="button" id="star">☆ Save</button></div>
   <div class="row">
-    <input name="from" placeholder="From, e.g. NDLS" aria-label="From station code" required>
-    <input name="to" placeholder="To, e.g. TORI" aria-label="To station code" required>
+    <input name="from" list="from-list" placeholder="From station" aria-label="From station" autocomplete="off" required>
+    <button type="button" id="swap" aria-label="Swap From and To" title="Swap From and To">⇄</button>
+    <input name="to" list="to-list" placeholder="To station" aria-label="To station" autocomplete="off" required>
+    <datalist id="from-list"></datalist><datalist id="to-list"></datalist>
   </div>
   <div class="row">
     <input name="date" type="date" aria-label="Journey date" required>
-    <input name="train" placeholder="Train, e.g. 12878" aria-label="Train number" pattern="\d{5}" required>
-    <select name="quota" aria-label="Quota"><option value="GENERAL">General</option><option value="TATKAL">Tatkal</option></select>
+    <input name="train" placeholder="Train no." aria-label="Train number" pattern="\d{5}" inputmode="numeric" required>
+    <select name="cls" aria-label="Class"><option value="AC 3 Tier (3A)">3A</option><option value="AC 3 Economy (3E)">3E</option><option value="AC 2 Tier (2A)">2A</option><option value="AC First Class (1A)">1A</option><option value="Sleeper (SL)">SL</option></select>
   </div>
-  <div class="row">
-    <select name="cls" aria-label="Class"><option>AC 3 Tier (3A)</option><option>AC 3 Economy (3E)</option><option>AC 2 Tier (2A)</option><option>AC First Class (1A)</option><option>Sleeper (SL)</option></select>
-    <select name="insurance" aria-label="Travel insurance"><option value="Yes">Insurance: yes</option><option value="No">Insurance: no</option></select>
-  </div>
-  <div class="row">
-    <select name="gateway" aria-label="Payment"><option>Paytm</option><option>PhonePe</option><option>PayU</option></select>
-    <select name="stop" aria-label="Where to stop"><option value="">Run to payment</option><option value="review">Stop at review</option></select>
+  <div class="row quota" role="radiogroup" aria-label="Quota">
+    <label><input type="radio" name="quota" value="GENERAL" checked>General</label>
+    <label><input type="radio" name="quota" value="TATKAL">Tatkal</label>
   </div>
   <div id="pax"></div>
   <button type="button" id="add">+ Passenger</button>
+  <div class="row checks">
+    <label class="check"><input type="checkbox" name="confirm" value="only">Only confirmed berths</label>
+    <label class="check"><input type="checkbox" name="insurance" value="Yes" data-off="No" checked>Insurance</label>
+  </div>
+  <div class="row pay">
+    <select name="gateway" aria-label="Pay with"><option>Paytm</option><option>PhonePe</option><option>PayU</option></select>
+    <label class="check"><input type="checkbox" name="stop" value="review">Stop before payment</label>
+  </div>
   <button id="start">Start</button>
   <p id="msg" role="status"></p>
 </form>
@@ -39,7 +75,7 @@
   <div class="row">
     <input name="name" placeholder="Passenger name" aria-label="Name" maxlength="16" required>
     <input name="age" type="number" min="1" max="125" placeholder="Age" aria-label="Age" required>
-    <select name="gender" aria-label="Gender"><option value="M">Male</option><option value="F">Female</option><option value="T">Trans</option></select>
+    <select name="gender" aria-label="Gender"><option value="M">M</option><option value="F">F</option><option value="T">Trans</option></select>
     <select name="berth" aria-label="Berth"><option value="SL">Side lower</option><option value="SU">Side upper</option><option value="LB">Lower</option><option value="MB">Middle</option><option value="UB">Upper</option></select>
     <button type="button" class="del" aria-label="Remove passenger">×</button>
   </div>

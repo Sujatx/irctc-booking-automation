@@ -11,40 +11,7 @@ let runId = 0;
 const badge = document.createElement('button'); // ugly yellow on purpose: you were going to miss it
 badge.style.cssText = 'position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#ffe600;color:#111;border:3px solid #111;border-radius:12px;padding:14px 24px;font:700 20px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:pointer';
 badge.onclick = () => { runId++; disarm(); badge.remove(); };
-const prank = document.createElement('div'), real = document.createElement('div');
-prank.style.fontSize = '26px';
-badge.append(prank, real);
-
-// Lies, in pairs: the heart attack, then the punchline. The small print under them is the truth.
-const LIES = [
-  ['Deleting your IRCTC account…', 'Oops. Wrong button.'],
-  ['Emailing your browser history to your mom…', 'She says you need to talk.'],
-  ['Cancelling all your upcoming trips…', 'Relax. You have no life.'],
-  ['Posting your Aadhaar photo on Instagram…', '3 likes. Rough.'],
-  ['Giving your Side Lower to a loud uncle…', 'He says thanks, beta.'],
-  ['Reporting you to the TTE…', 'He laughed at your photo.'],
-  ['Changing your meal to upma…', 'No undo. Sorry.'],
-].sort(() => Math.random() - 0.5);
-let beat = 0, lying;
-const paint = (bg, fg) => Object.assign(badge.style, { background: bg, color: fg });
-const shutUp = () => { clearInterval(lying); lying = 0; prank.textContent = ''; real.style.fontSize = '20px'; paint('#ffe600', '#111'); };
-function lie() {
-  if (!badge.isConnected) return shutUp();
-  const punchline = beat % 2;
-  real.style.fontSize = '14px';
-  prank.textContent = LIES[(beat++ >> 1) % LIES.length][punchline];
-  if (punchline) return paint('#ffe600', '#111');
-  paint('#d6001c', '#fff');
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) badge.animate({ translate: ['-8px', '8px'] }, { duration: 60, iterations: 8, direction: 'alternate' });
-}
-
-// Only messages ending in … get pranked. If you're needed or something broke, no jokes.
-const status = (m, click = 'stop') => {
-  real.textContent = `${m} (click to ${click})`;
-  document.body.append(badge);
-  if (!m.endsWith('…')) shutUp();
-  else if (!lying) { lie(); lying = setInterval(lie, 2000); }
-};
+const status = (m, click = 'stop') => { badge.textContent = `${m} (click to ${click})`; document.body.append(badge); };
 
 // Asks "are we there yet?" every 50ms until fn() is truthy, and still is after PACE. ms=0 waits forever, like you on WL224.
 async function until(fn, what, ms = 10000) {
@@ -52,13 +19,25 @@ async function until(fn, what, ms = 10000) {
   let seen = false;
   for (;;) {
     if (id !== runId) throw new Error('stopped');
-    if (expired()) throw new Error('IRCTC ended the session. Press Start again');
+    sessionStorage.setItem(LIVE, Date.now()); // still alive, in this tab only
+    if (expired()) throw new Error('IRCTC ended the session');
     const v = fn();
     if (v && seen) return v;
     if (v) { seen = true; await sleep(PACE); continue; }
     if (ms && Date.now() > end) throw new Error(`Could not find ${what}`);
     await sleep(50);
   }
+}
+
+// Waits for the page our click should open. A dialog means IRCTC wants you, so the clock waits too.
+async function arrive(re, what) {
+  let end = Date.now() + 60000;
+  await until(() => {
+    // app-header's welcome alert just sits there forever, so it doesn't count.
+    if ($$('.ui-dialog, app-login').some((e) => shown(e) && !e.closest('app-header'))) end = Date.now() + 60000;
+    if (Date.now() > end) throw new Error(`IRCTC never got to ${what}`);
+    return at(re);
+  }, '', 0);
 }
 
 async function setVal(el, v) {
@@ -105,18 +84,23 @@ async function login() {
   await until(() => $(`${LOGIN}, ${LOGGED_IN}`), 'the IRCTC header', 30000);
   if ($(LOGGED_IN)) return;
   status('Logging in…');
-  $$('app-header .ui-dialog button').find((b) => b.innerText.trim() === 'English')?.click();
   $(LOGIN).click();
   const user = await until(() => $('app-login input[formcontrolname=userid]'), 'the login form');
   const env = await chrome.runtime.sendMessage('env');
-  if (env?.USERNAME && env.PASSWORD) {
+  // A password IRCTC hasn't accepted yet is never sent twice, retries or not. Start again to reset.
+  const { sent } = await chrome.storage.local.get('sent');
+  if (!sent && env?.USERNAME && env.PASSWORD) {
     await setVal(user, env.USERNAME);
     await setVal($('app-login input[formcontrolname=password]'), env.PASSWORD);
     // One shot. Retrying a wrong password could lock the account, and then you're taking the bus.
-    if (!$('app-login #captcha')) $('app-login button[type=submit]').click();
+    if (!$('app-login #captcha')) {
+      await chrome.storage.local.set({ sent: true });
+      $('app-login button[type=submit]').click();
+    }
   }
   status('Signing in… if IRCTC shows a captcha or an error, finish it yourself');
   await until(() => $(LOGGED_IN), '', 0);
+  await chrome.storage.local.remove('sent');
 }
 
 async function journey(c) {
@@ -179,8 +163,12 @@ async function passengers(c) {
   const insure = $('[name^=travelInsuranceOpted]') && await until(() => $(`p-radiobutton[id^=travelInsuranceOpted${c.insurance}] .ui-radiobutton-box`), 'the insurance choice');
   insure?.click();
   $('p-radiobutton[name=paymentType][id="2"] .ui-radiobutton-box').click();
+  // IRCTC's own box: no confirmed berth, no ticket. Asked for it and it's missing? Then nobody's booking anything.
+  const cnf = c.confirm && await until(() => $('input#confirmberths'), 'the "confirm berths only" box. Not continuing');
+  if (cnf && !cnf.checked) cnf.click();
   await sleep(PACE);
   if (insure && !insure.classList.contains('ui-state-active')) throw new Error('Insurance choice did not stick. Select it and press Continue');
+  if (cnf && !cnf.checked) throw new Error('"Confirm berths only" did not stick. Tick it and press Continue');
   // Trust nobody. Especially not a form that just said it saved your name.
   c.pax.forEach((p, i) => {
     const r = rows()[i];
@@ -195,7 +183,7 @@ async function review() {
   const go = await until(() => $$('app-review-booking button[type=submit]').find(shown), 'Continue on the review page');
   await sleep(300);
   // A visible input or a dead Continue means captcha or OTP. Your turn, human.
-  if (go.disabled || $$('app-review-booking input').some(shown)) return status('Type the captcha/OTP and press Continue');
+  if (go.disabled || $$('app-review-booking input').some(shown)) return status('Type the captcha/OTP and press Continue'), 'yours';
   go.click();
   status('Loading payment…');
 }
@@ -208,10 +196,14 @@ async function payment(c) {
   const text = root.innerText.toUpperCase();
   const missing = [`(${c.train})`, classCode(c), `| ${c.quota} |`, dayMonth(c), ...c.pax.map((p) => p.name)].filter((s) => !text.includes(s.toUpperCase()));
   if (missing.length) throw new Error(`Payment page does not show: ${missing.join(', ')}. Not paying`);
-  (await until(() => $$('button.btn-primary', root).find((b) => shown(b) && /Pay & Book/.test(b.innerText)), 'Pay & Book')).click();
+  const pay = await until(() => $$('button.btn-primary', root).find((b) => shown(b) && /Pay & Book/.test(b.innerText)), 'Pay & Book');
+  await disarm(); // before the click: coming back from Paytm must never book a second ticket
+  pay.click();
   badge.remove();
 }
 
+// Falls over, gets up, TRIES times. Pay & Book is the very last click, so getting up never pays twice.
+const TRIES = 4;
 async function run(c) {
   runId++;
   try {
@@ -220,31 +212,46 @@ async function run(c) {
     if (searching) await login();
     disarm();
     if (searching) await train(c, await journey(c));
-    await until(() => at(/psgninput|reviewBooking|bkgPaymentOptions/), '', 0);
+    await arrive(/psgninput|reviewBooking|bkgPaymentOptions/, 'the passenger page');
     if (at(/psgninput/)) await passengers(c);
-    await until(() => at(/reviewBooking|bkgPaymentOptions/), '', 0);
-    if (c.stop === 'review') return status('Stopped at review, as ordered. The rest is on you', 'close');
-    if (at(/reviewBooking/)) await review();
-    await until(() => at(/bkgPaymentOptions/), '', 0);
+    await arrive(/reviewBooking|bkgPaymentOptions/, 'the review page');
+    if (c.stop === 'review') return disarm(), status('Stopped at review, as ordered. The rest is on you', 'close');
+    // Your captcha, your pace. Our click gets a deadline.
+    if (at(/reviewBooking/) && await review()) await until(() => at(/bkgPaymentOptions/), '', 0);
+    else await arrive(/bkgPaymentOptions/, 'payment');
     await payment(c);
   } catch (e) {
     if (e.message === 'stopped') return;
-    // IRCTC swears you're logged in until you actually ask for something. So sign in again, once. We have dignity.
-    if (expired() && !(await chrome.storage.local.get('retried')).retried) {
-      await chrome.storage.local.set({ armed: Date.now(), retried: true });
-      return location.assign('/nget/train-search');
-    }
-    disarm();
-    status(e.message, 'close');
+    const { tries = 0 } = await chrome.storage.local.get('tries');
+    // "Not paying" means the page and the popup disagree about your money. No second guesses.
+    if (tries >= TRIES || /Not paying/.test(e.message)) { disarm(); return status(e.message, 'close'); }
+    const id = runId;
+    status(`${e.message.split('. ')[0]}. Retrying (${tries + 1}/${TRIES})`);
+    await sleep(1500);
+    if (id !== runId) return;
+    await chrome.storage.local.set({ armed: Date.now(), tries: tries + 1 });
+    // Same page first. Session dead or that didn't help? Start over from search, like a functioning adult.
+    if (expired() || tries % 2) return location.assign('/nget/train-search');
+    return run(c);
   }
 }
 
-// Start "arms" for 2 minutes, so a run survives IRCTC reloading itself before login for no damn reason.
-const disarm = () => chrome.storage.local.remove('armed');
+// Start "arms" for 2 minutes, and a live run marks its own tab, so it survives IRCTC reloading itself for no damn reason.
+const LIVE = 'tatkalLive';
+const disarm = () => { sessionStorage.removeItem(LIVE); return chrome.storage.local.remove('armed'); };
 async function startIfArmed() {
   const { cfg, armed } = await chrome.storage.local.get(['cfg', 'armed']);
-  if (cfg && armed > Date.now() - 120000) run(cfg);
+  if (cfg && Math.max(armed || 0, sessionStorage.getItem(LIVE) || 0) > Date.now() - 120000) run(cfg);
 }
 chrome.runtime.onMessage.addListener((_, __, reply) => { startIfArmed(); reply(true); });
 startIfArmed();
+// Nick IRCTC's own station list so the popup can find stations by name. They won't miss it.
+function stealStations() {
+  try {
+    const all = JSON.parse(localStorage.getItem('nget-spa.station-list-new'));
+    if (all?.length) chrome.storage.local.set({ stations: all.map((s) => [s.sc, s.en, s.ec, s.ps ? 1 : 0]) });
+  } catch {} // no list, no drama: the popup still takes codes
+}
+stealStations();
+setTimeout(stealStations, 10000); // first visit: IRCTC downloads the list after the page loads
 console.log('%cSnooping in the console? Seats are selling out. Go pay.', 'font:700 18px system-ui;color:#ff8a1f');
